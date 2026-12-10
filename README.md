@@ -7,7 +7,7 @@
   </a>
 </p>
 
-<p align="center"><strong>The open-source outreach platform that lives inside your agent, on your Claude or ChatGPT plan.</strong></p>
+<p align="center"><strong>The open-source outreach platform that lives inside Antigravity CLI (<code>agy</code>), Claude Code, and Codex.</strong></p>
 
 <p align="center">
 Sellbird finds companies that need what you sell, finds the person who decides, checks their email address, writes each one a personal cold email, sends it and handles the replies.
@@ -35,7 +35,7 @@ Coming soon: a hosted version of Sellbird, at sellbird.ai.
 
 ## Inside your agent
 
-New in 0.5: Sellbird lives where you already work, in Claude Code, Claude desktop and Codex. Run `sellbird connect` once (or press **Connect** in the dashboard), then ask your agent **"What needs me?"** or **"What did you do overnight?"**. It answers with a card in the chat: what Sellbird did, what waits for your OK, how each campaign is doing. One click opens the full app beside the chat, already signed in.
+Sellbird lives where you already work: **Antigravity CLI (`agy`)**, Claude Code, Claude desktop, and Codex. Run `sellbird connect` (or `sellbird connect agy`, or press **Connect** in the dashboard), then ask your agent **"What needs me?"** or **"What did you do overnight?"**. It answers with a card in the chat: what Sellbird did, what waits for your OK, how each campaign is doing. This repo also ships a native Antigravity plugin at `.agents/plugins/sellbird/` with skills (`/sellbird-setup`, `/sellbird-outbox-review`, `/sellbird-offer-workshop`, `/sellbird-prospect-ops`, `/sellbird-social-and-mentions`), custom subagents, and safety rules.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/in-claude-dark.png">
@@ -97,11 +97,11 @@ Cycle complete. Sleeping for 15 minutes.
 
 ## No model API bill
 
-Sellbird thinks through the Claude Code CLI on your Claude Pro or Max plan, or through Codex on a ChatGPT plan. There's no API key and no per-token billing, and Sellbird throttles itself to leave room for your own work.
+Sellbird thinks through the **Antigravity CLI (`agy`)** on your Antigravity subscription by default, or optionally through Claude Code (`brain.provider: claude`) or Codex (`brain.provider: codex`). There's no separate per-token API bill, and Sellbird throttles itself against `agy usage --json` to leave room for your own work.
 
 | | |
 |---|---|
-| Claude Pro or Max, or a ChatGPT plan with Codex | the subscription you already have |
+| Antigravity CLI (`agy`), Claude Code, or Codex | the subscription you already have |
 | Finding businesses | **$0** on the default source, or about $0.37 per 1,000 on the cheapest paid one |
 | Reading their websites | **$0**: three HTTP requests each, no model call |
 | Writing and sending | your subscription and a mailbox (about $7 a month for Google Workspace) |
@@ -114,22 +114,22 @@ How the loop, the budget and the isolation work: [How Sellbird works](docs/how-i
 You need:
 
 - **Python 3.11 or newer.** macOS ships 3.9, so run `brew install python@3.13` first if `python3 --version` says so.
-- **Claude Pro or Max** with the CLI signed in (`claude login`), or a **ChatGPT plan with the Codex CLI** ([Codex setup](docs/codex.md)).
+- **Antigravity CLI (`agy`)** signed in (`agy login`), or optionally **Claude Code** (`claude login`) or **Codex CLI** ([Codex setup](docs/codex.md)).
 - **A mailbox to send from**, ideally Google Workspace on a separate sending domain. [Microsoft 365](docs/microsoft365.md) and SMTP work too.
 - **Warmup on that mailbox.** We recommend [TrulyInbox](https://trulyinbox.com/?via=sellbird): it warms a new mailbox before cold email and keeps it out of spam after, and Sellbird reads its inbox rate to tell you when you're ready.
 - **An address checker.** Without one, found addresses are guesses and are never sent. We recommend [Reoon](https://www.reoon.com/email-verifier/) for its free tier (600 checks a month), and [ZeroBounce](https://www.zerobounce.net/members/signup) as well if you write to Microsoft 365 or Google Workspace domains.
 
 Finding businesses and people is free: businesses come from OpenStreetMap, people from each company's own site. When that runs thin, we recommend [DataForSEO](https://app.dataforseo.com/register) for more businesses (about $0.37 per 1,000, $1 free to try) and [Hunter](https://hunter.io/users/sign_up) for the right person at each (25 searches a month free). `sellbird recommended` lists the one service we recommend for each job, and why.
 
-### Let Claude set it up
+### Let Antigravity (`agy`) set it up
 
 ```bash
-git clone https://github.com/ethanplusai/sellbird.git
-cd sellbird
-claude
+git clone https://github.com/gyuv/sellbird-agy.git
+cd sellbird-agy
+agy
 ```
 
-Then say **"set up Sellbird for me"**. The repo's `CLAUDE.md` turns Claude Code into the setup guide: it checks where you are, installs what's missing, asks what it needs and trains Sellbird on your product.
+Then say **"set up Sellbird for me"** (or run `/sellbird-setup`). The repo's `GEMINI.md` and `.agents/plugins/sellbird/` plugin turn Antigravity CLI into the setup guide: it checks where you are, installs what's missing, asks what it needs, and trains Sellbird on your product.
 
 ### Or do it yourself
 
@@ -162,14 +162,15 @@ On Linux you can also [run it with Docker](docs/docker.md).
 sellbird connect
 ```
 
-It finds Claude Code, Claude desktop and Codex on your machine, shows the line it will add to each, and adds them all on one yes. Then ask your agent "Open Sellbird" or "What needs me?":
+It finds Antigravity CLI (`agy`), Claude Code, Claude desktop, and Codex on your machine, shows the change it will make to each, and adds them all on one yes. Then ask your agent "Open Sellbird" or "What needs me?":
 
+- **Antigravity CLI (`agy`)**: run `/mcp` (or start a new session).
 - **Claude Code** and **Codex** (the CLI and the app): start a new session.
 - **Claude desktop**: quit it completely and open it again. It can open the dashboard in its side panel and show cards in the chat.
 
 Or click **Connect** in the dashboard, under Set up, Your agent: one row per agent, with Connect, Reconnect (when Sellbird has moved) or Remove. It works on macOS and Windows, including the Microsoft Store build of Claude desktop.
 
-`sellbird connect claude-desktop` (or `claude`, `codex`) does just one. `sellbird connect --remove` takes Sellbird out again. Nothing goes into those configs but the command and Sellbird's folder: no key, no token.
+`sellbird connect agy` (or `claude`, `claude-desktop`, `codex`) does just one. `sellbird connect --remove` takes Sellbird out again. Nothing goes into those configs but the command and Sellbird's folder: no key, no token.
 
 ChatGPT and claude.ai in a browser connect from their own servers, so they can't reach Sellbird on your machine. On a ChatGPT plan, use Codex.
 

@@ -226,7 +226,7 @@ def test_connect_adds_all_on_one_yes(tmp_path):
     codex = tomllib.loads((tmp_path / ".codex" / "config.toml").read_text(encoding="utf-8"))
     assert codex["model"] == "m" and codex["mcp_servers"]["sellbird"] == mi.server_entry()
     assert "Claude desktop, quit it completely" in text
-    assert "Use Codex" in text and "sellbird connect --remove" in text
+    assert "Use Antigravity CLI" in text and "Codex" in text and "sellbird connect --remove" in text
 
     # Again: nothing to do, nothing asked, no new backups.
     before = backups(tmp_path)

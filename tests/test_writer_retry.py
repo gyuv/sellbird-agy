@@ -178,6 +178,7 @@ async def test_a_cli_reported_api_error_is_no_reply_not_model_text(state, monkey
     # treat it as a draft, and the Writer must not count it as a bad one.
     import sellbird.brain as brain_mod
     from sellbird.brain import Brain
+    from sellbird.config import BrainConfig
 
     payloads = []
 
@@ -189,7 +190,7 @@ async def test_a_cli_reported_api_error_is_no_reply_not_model_text(state, monkey
 
     monkeypatch.setattr(brain_mod.asyncio, "create_subprocess_exec", fake_exec)
     monkeypatch.setattr(brain_mod.asyncio, "sleep", no_sleep)
-    brain = Brain(state)
+    brain = Brain(state, BrainConfig(provider="claude"))
 
     payloads[:] = [{"type": "result", "is_error": True, "result": "API Error: 529 Overloaded"}] * 5
     assert await brain.think("hi", max_retries=1) == ""

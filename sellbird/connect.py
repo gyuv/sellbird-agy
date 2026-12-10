@@ -30,13 +30,14 @@ from sellbird import mcp_install as mi
 from sellbird.paths import HOME_ENV, PROJECT_ROOT
 from sellbird.workspace_home import NotOnHosted, require_self_hosted
 
-TARGETS = ("claude", "claude_desktop", "codex")
-NONE_FOUND = ("No agent found on this machine: no Claude Code, no Claude desktop, no Codex.\n"
+TARGETS = ("agy", "claude", "claude_desktop", "codex")
+NONE_FOUND = ("No agent found on this machine: no Antigravity CLI, no Claude Code, no Claude desktop, no Codex.\n"
               "Install one, then run sellbird connect again. To add Sellbird by hand, "
               "sellbird mcp install --print shows the entry.")
 CHATGPT_NOTE = ("ChatGPT and claude.ai in a browser can't reach Sellbird on this machine. "
-                "Use Codex: it comes with a ChatGPT plan.")
+                "Use Antigravity CLI, Claude Code, or Codex.")
 AFTER = {
+    "agy": "In Antigravity CLI, run /mcp (or start a new session) and ask: \"Open Sellbird\".",
     "claude": "In Claude Code, start a new session and ask: \"Open Sellbird\".",
     "claude_desktop": ("In Claude desktop, quit it completely and open it again, then ask: "
                        "\"Open Sellbird\"."),
@@ -48,6 +49,8 @@ def detect(*, home: Path, env: Mapping[str, str], which=shutil.which,
            platform: str = sys.platform) -> list[str]:
     """Which agents are on this machine, in the order they're shown."""
     found = []
+    if mi.agy_detected(home=home, which=which):
+        found.append("agy")
     if which("claude") or (Path(home) / ".claude.json").exists():
         found.append("claude")
     if mi.desktop_detected(env=env, home=home, platform=platform):
@@ -60,6 +63,9 @@ def detect(*, home: Path, env: Mapping[str, str], which=shutil.which,
 def plan(target: str, remove: bool, *, home: Path, env: Mapping[str, str],
          which=shutil.which, runner=subprocess.run,
          platform: str = sys.platform) -> mi.PlannedChange:
+    if target == "agy":
+        fn = mi.plan_uninstall_agy if remove else mi.plan_agy
+        return fn(home=home, which=which)
     if target == "claude":
         fn = mi.plan_uninstall_claude if remove else mi.plan_claude
         return fn(home=home, which=which, runner=runner)
@@ -276,7 +282,8 @@ def apply_one(agent: str, action: str, *, home: Path | None = None,
         message = mi.apply_change(c, runner=runner, now=now or datetime.now())
     except mi.InstallError as e:
         return {"success": False, "message": str(e)}
-    nxt = {"claude": "Start a new Claude Code session.",
+    nxt = {"agy": "In Antigravity CLI, run /mcp or start a new session.",
+           "claude": "Start a new Claude Code session.",
            "claude_desktop": "Quit Claude desktop completely and open it again.",
            "codex": "Start a new Codex session."}[target]
     return {"success": True, "message": message, "next": nxt}

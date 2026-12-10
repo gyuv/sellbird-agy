@@ -678,6 +678,7 @@ class QuietHoursConfig(BaseModel):
 
 class UsageConfig(BaseModel):
     max_daily_claude_percent: float = 80.0
+    max_daily_quota_percent: float | None = None
     heartbeat_interval_minutes: int = 15
     quiet_hours: QuietHoursConfig = QuietHoursConfig()
 
@@ -688,6 +689,19 @@ class UsageConfig(BaseModel):
             raise ValueError("max_daily_claude_percent must be between 0 and 100")
         return v
 
+    @field_validator("max_daily_quota_percent")
+    @classmethod
+    def _valid_quota_percent(cls, v: float | None) -> float | None:
+        if v is not None and not 0 < v <= 100:
+            raise ValueError("max_daily_quota_percent must be between 0 and 100")
+        return v
+
+    @model_validator(mode="after")
+    def _sync_quota_percent(self):
+        if self.max_daily_quota_percent is not None:
+            self.max_daily_claude_percent = self.max_daily_quota_percent
+        return self
+
     @field_validator("heartbeat_interval_minutes")
     @classmethod
     def _valid_interval(cls, v: int) -> int:
@@ -696,7 +710,8 @@ class UsageConfig(BaseModel):
         return v
 
 
-BRAIN_PROVIDERS = ("claude", "codex")
+BRAIN_PROVIDERS = ("agy", "claude", "codex")
+AGY_REASONING_EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")
 CODEX_REASONING_EFFORTS = ("minimal", "low", "medium", "high", "xhigh")
 
 # Model names are passed to a CLI, so they must look like a model name and
@@ -707,20 +722,21 @@ _MODEL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,127}$")
 class BrainConfig(BaseModel):
     """Which subscription Sellbird thinks with.
 
-    ``claude`` (default) runs Claude Code headless on your Claude plan.
+    ``agy`` (default) runs Antigravity CLI headless on your Antigravity plan.
+    ``claude`` runs Claude Code headless on your Claude plan.
     ``codex`` runs Codex on your ChatGPT plan. There is never an automatic
     fallback between them, and an explicit ``model`` only affects Sellbird —
-    your own Claude Code / Codex settings are never read or changed.
+    your own Antigravity / Claude Code / Codex settings are never read or changed.
     """
 
-    provider: str = "claude"
+    provider: str = "agy"
     model: str = ""  # empty = the provider's own default
-    reasoning_effort: str = ""  # codex only; empty = model default
+    reasoning_effort: str = ""  # agy / codex; empty = model default
 
     @field_validator("provider", mode="before")
     @classmethod
     def _valid_provider(cls, v) -> str:
-        v = str(v or "claude").strip().lower()
+        v = str(v or "agy").strip().lower()
         if v not in BRAIN_PROVIDERS:
             raise ValueError(
                 f"'{v}' is not a supported brain provider. "
@@ -738,14 +754,20 @@ class BrainConfig(BaseModel):
 
     @field_validator("reasoning_effort", mode="before")
     @classmethod
-    def _valid_effort(cls, v) -> str:
-        v = str(v or "").strip().lower()
-        if v and v not in CODEX_REASONING_EFFORTS:
+    def _normalize_effort(cls, v) -> str:
+        return str(v or "").strip().lower()
+
+    @model_validator(mode="after")
+    def _valid_effort(self):
+        if not self.reasoning_effort:
+            return self
+        allowed = AGY_REASONING_EFFORTS if self.provider == "agy" else CODEX_REASONING_EFFORTS
+        if self.reasoning_effort not in allowed:
             raise ValueError(
-                f"'{v}' is not a valid reasoning effort. "
-                f"Use one of: {', '.join(CODEX_REASONING_EFFORTS)}."
+                f"'{self.reasoning_effort}' is not a valid reasoning effort for {self.provider}. "
+                f"Use one of: {', '.join(allowed)}."
             )
-        return v
+        return self
 
 
 class WriterConfig(BaseModel):
@@ -1040,7 +1062,7 @@ def load_brain_config(config_path: str | None = None) -> BrainConfig:
 
     Training runs before a product is configured (the template sellbird.yaml
     still has placeholder values), but it must still think with the
-    provider the user chose. A missing file or section means the Claude
+    provider the user chose. A missing file or section means the Antigravity
     default; an invalid section raises rather than silently switching
     providers.
     """

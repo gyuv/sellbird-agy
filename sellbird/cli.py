@@ -246,6 +246,7 @@ def cmd_status(args):
         print(f"  Active campaigns:     {summary['active_campaigns']}")
         print(f"  Open conversations:   {summary['open_conversations']}")
         by_provider = summary.get("usage_today_by_provider", {})
+        print(f"  Antigravity calls:    {by_provider.get('agy', summary.get('agy_calls', 0))}")
         print(f"  Claude calls today:   {by_provider.get('claude', summary['usage_today'])}")
         print(f"  Codex calls today:    {by_provider.get('codex', 0)}")
         from sellbird.config import compliance_notice, load_config, sending_notice
@@ -316,6 +317,9 @@ def cmd_status(args):
                     healthy = False
                     print(f"  Brain:                {label} NOT READY")
                     print(f"                        {problem}")
+                elif brain.provider == "agy":
+                    print(f"  Brain:                {label} CLI isolation flags present "
+                          "(login not checked: Antigravity is checked on its first call)")
                 elif brain.provider == "codex":
                     print(f"  Brain:                {label} ready (CLI, isolation, login, "
                           "model and account checked; no prompt sent)")
@@ -323,7 +327,8 @@ def cmd_status(args):
                     print(f"  Brain:                {label} CLI isolation flags present "
                           "(login not checked: Claude is checked by its first call)")
         elif brain_status.get("status") == "paused":
-            label = {"claude": "Claude", "codex": "Codex"}.get(brain_status.get("provider"), "Brain")
+            label = {"agy": "Antigravity", "claude": "Claude", "codex": "Codex"}.get(
+                brain_status.get("provider"), "Brain")
             print(f"  Brain:                {label} PAUSED since {brain_status.get('since', '?')}")
             print(f"                        {brain_status.get('reason', '')}")
         print()
@@ -355,7 +360,10 @@ def cmd_usage(args):
         windows = None
         provider = brain_config.provider if brain_config else None
         try:
-            if provider == "codex":
+            if provider == "agy":
+                from sellbird.agy_runtime import AgyQuotaClient
+                windows = await AgyQuotaClient(model=brain_config.model).get_utilization()
+            elif provider == "codex":
                 from sellbird.codex import CodexClient, CodexQuotaClient
                 windows = await CodexQuotaClient(
                     CodexClient(model=brain_config.model)).get_utilization()
@@ -365,7 +373,7 @@ def cmd_usage(args):
         except Exception:
             pass
 
-        label = {"claude": "Claude", "codex": "Codex"}.get(provider, "Brain")
+        label = {"agy": "Antigravity", "claude": "Claude", "codex": "Codex"}.get(provider, "Brain")
         print(f"\n  {label} Usage")
         print("  " + "=" * 52)
         if windows:
@@ -374,6 +382,8 @@ def cmd_usage(args):
             for key, w in windows.items():
                 resets = f"  (resets {w['resets_at']})" if w.get("resets_at") else ""
                 print(f"  {labels.get(key, key):<16} {w['utilization']:5.1f}% used{resets}")
+        elif provider == "agy":
+            print("  Quota gauge unavailable (run 'agy login' or check network).")
         elif provider == "codex":
             print("  Quota gauge unavailable (check 'codex login', the Codex CLI "
                   "version, and network).")
@@ -392,7 +402,7 @@ def cmd_usage(args):
             )
 
         by_provider = await state.usage_by_provider(days=args.days)
-        if len(by_provider) > 1 or (by_provider and by_provider[0]["provider"] != "claude"):
+        if len(by_provider) > 1 or (by_provider and by_provider[0]["provider"] != "agy"):
             print(f"\n  By provider (last {args.days} days):")
             for row in by_provider:
                 print(
@@ -1358,13 +1368,13 @@ def main():
         help="Max pages to crawl (default: 100)",
     )
     sub.add_argument(
-        "--provider", choices=["claude", "codex"], default=None,
-        help="Subscription to think with (default: the one in your config, else claude)",
+        "--provider", choices=["agy", "claude", "codex"], default=None,
+        help="Subscription to think with (default: the one in your config, else agy)",
     )
     sub.add_argument("--model", default=None, help="Model for this provider (default: provider default)")
     sub.add_argument(
         "--reasoning-effort", default=None,
-        help="Codex reasoning effort (minimal/low/medium/high/xhigh)",
+        help="Reasoning effort (agy: none/low/medium/high/xhigh/max; codex: minimal/low/medium/high/xhigh)",
     )
     sub.set_defaults(func=cmd_train)
 
@@ -1506,7 +1516,7 @@ def main():
     sub.set_defaults(func=cmd_precleared_key)
 
     # sellbird usage
-    sub = subparsers.add_parser("usage", help="Show brain usage and quota (Claude or Codex)")
+    sub = subparsers.add_parser("usage", help="Show brain usage and quota (Antigravity, Claude, or Codex)")
     sub.add_argument("--days", type=int, default=30, help="Breakdown window (default: 30)")
     sub.set_defaults(func=cmd_usage)
 
@@ -1514,7 +1524,7 @@ def main():
         "mcp", help="MCP server for your coding agent (launched by it, over stdio)")
     sub.add_argument("mcp_action", nargs="?", choices=["install", "uninstall"],
                      help="Add or remove the server in your coding agent's config")
-    sub.add_argument("client", nargs="?", choices=["claude", "claude-desktop", "codex"],
+    sub.add_argument("client", nargs="?", choices=["agy", "claude", "claude-desktop", "codex"],
                      help="Which agent (default: Claude Code only; sellbird connect does all)")
     sub.add_argument("--print", dest="print_config", action="store_true",
                      help="Print the config to add by hand; change nothing")
@@ -1522,8 +1532,8 @@ def main():
     sub.set_defaults(func=cmd_mcp)
 
     sub = subparsers.add_parser(
-        "connect", help="Add Sellbird to Claude Code, Claude desktop and Codex in one step")
-    sub.add_argument("agent", nargs="?", choices=["claude", "claude-desktop", "codex"],
+        "connect", help="Add Sellbird to Antigravity CLI, Claude Code, Claude desktop and Codex in one step")
+    sub.add_argument("agent", nargs="?", choices=["agy", "claude", "claude-desktop", "codex"],
                      help="Just this one (default: every agent found here)")
     sub.add_argument("--remove", action="store_true", help="Take Sellbird out again")
     sub.add_argument("--yes", action="store_true", help="Apply without asking")

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "sellbird",
+  "displayName": "Sellbird",
+  "version": "0.5.0",
+  "description": "Open-source B2B outreach platform: discover companies, verify decision-makers, draft personal cold email, and triage replies.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Set up Sellbird for me and check what is missing",
+    "What needs me in Sellbird today?",
+    "Review my Sellbird Outbox drafts and verify site facts"
+  ],
+  "author": {
+    "name": "gyuv",
+    "url": "https://github.com/gyuv"
+  },
+  "homepage": "https://github.com/gyuv/sellbird-agy",
+  "repository": "https://github.com/gyuv/sellbird-agy",
+  "license": "AGPL-3.0",
+  "keywords": ["outreach", "sales", "cold-email", "prospecting", "b2b", "mcp"]
+}

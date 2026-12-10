@@ -102,12 +102,17 @@ channels:
     max_daily_messages: 10
 
 usage:
-  max_daily_claude_percent: 80
+  max_daily_claude_percent: 80  # max % of your Antigravity / Claude / Codex quota
   heartbeat_interval_minutes: 15
   quiet_hours:
     start: "22:00"
     end: "07:00"
     timezone: "America/New_York"
+
+brain:
+  provider: "agy"              # agy (Antigravity CLI, default) | claude | codex
+  model: ""                    # optional model slug (blank = CLI default)
+  reasoning_effort: ""         # optional effort (agy: none..max, codex: minimal..xhigh)
 
 # Optional: check each new recipient with Precleared (precleared.dev) before
 # the first cold email: may cold marketing email go to this address under the

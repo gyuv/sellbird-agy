@@ -20,16 +20,22 @@ import os
 import re
 from pathlib import Path
 
+from sellbird.paths import PROJECT_ROOT
 from sellbird.textio import read_user_text
 from sellbird.untrusted import UNTRUSTED_RULE, fence
 
 logger = logging.getLogger("sellbird.humanize")
 
+DEFAULT_SKILL_PATH = Path.home() / ".gemini" / "config" / "skills" / "humanizer" / "SKILL.md"
 SKILL_PATH = Path(
     os.getenv(
         "SELLBIRD_HUMANIZER_SKILL",
-        str(Path.home() / ".claude" / "skills" / "humanizer" / "SKILL.md"),
+        str(DEFAULT_SKILL_PATH),
     )
+)
+_FALLBACK_SKILL_PATHS = (
+    PROJECT_ROOT / ".agents" / "skills" / "humanizer" / "SKILL.md",
+    Path.home() / ".claude" / "skills" / "humanizer" / "SKILL.md",
 )
 MERGE_VAR = re.compile(r"\{\{\s*\w+\s*\}\}")
 MAX_GROWTH_WORDS = 2  # a rewrite may not be more than two words longer
@@ -44,9 +50,18 @@ def humanizer_enabled(config) -> bool:
 
 def load_skill(path: Path | None = None) -> str:
     """The skill's instructions without its YAML frontmatter, or ""."""
-    try:
-        text = read_user_text(path or SKILL_PATH)
-    except OSError:
+    candidates = [path] if path is not None else [
+        SKILL_PATH,
+        *(p for p in _FALLBACK_SKILL_PATHS if SKILL_PATH == DEFAULT_SKILL_PATH),
+    ]
+    text = ""
+    for candidate in candidates:
+        try:
+            text = read_user_text(candidate)
+            break
+        except OSError:
+            continue
+    if not text:
         return ""
     if text.startswith("---"):
         end = text.find("\n---", 3)

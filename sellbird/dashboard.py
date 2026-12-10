@@ -1129,11 +1129,11 @@ async def start_sellbird():
     # Ensure data dir exists
     (PROJECT_ROOT / "data").mkdir(parents=True, exist_ok=True)
 
-    # The native Claude CLI installer puts claude in ~/.local/bin without
+    # Native CLI installers often put agy/claude in ~/.local/bin without
     # always adding it to PATH; the heartbeat can't think without it.
     env = os.environ.copy()
     local_bin = Path.home() / ".local" / "bin"
-    if not shutil.which("claude") and local_bin.is_dir():
+    if local_bin.is_dir() and (not shutil.which("agy") or not shutil.which("claude")):
         env["PATH"] = str(local_bin) + os.pathsep + env.get("PATH", "")
 
     try:
@@ -1292,11 +1292,12 @@ async def get_stats():
         # get_usage_today use date.today()); SQLite's date('now') is UTC and
         # can select a different day's counts on either side of UTC midnight.
         usage = await query_db(
-            "SELECT claude_calls, codex_calls FROM usage_log WHERE date = ?",
+            "SELECT claude_calls, codex_calls, agy_calls FROM usage_log WHERE date = ?",
             (date.today().isoformat(),),
         )
         usage_today = (usage[0]["claude_calls"] or 0) if usage else 0
         codex_today = (usage[0]["codex_calls"] or 0) if usage else 0
+        agy_today = (usage[0]["agy_calls"] or 0) if usage else 0
 
         return {
             "prospects": {"total": prospect_total, "by_status": prospect_map},
@@ -1304,6 +1305,7 @@ async def get_stats():
             "conversations": {"total": sum(convo_map.values()), "by_status": convo_map},
             "pipeline": pipeline,
             "actions_total": action_count,
+            "agy_calls_today": agy_today,
             "claude_calls_today": usage_today,
             "codex_calls_today": codex_today,
             "brain_provider": _active_provider(),
@@ -1350,12 +1352,14 @@ def _active_provider() -> str:
 
 
 def _quota_client_for(provider: str, model: str = ""):
-    """One cached quota reader per provider (and Codex model). Each reads
-    only its own subscription, so a Claude gauge is never shown as Codex or
-    vice versa, and Codex shows the bucket metering the configured model."""
-    key = (provider, model if provider == "codex" else "")
+    """One cached quota reader per provider (and model). Each reads
+    only its own subscription, so one provider's gauge is never shown as another."""
+    key = (provider, model if provider in ("agy", "codex") else "")
     if key not in _quota_clients:
-        if provider == "codex":
+        if provider == "agy":
+            from sellbird.agy_runtime import AgyQuotaClient
+            _quota_clients[key] = AgyQuotaClient(model=model)
+        elif provider == "codex":
             from sellbird.codex import CodexClient, CodexQuotaClient
             _quota_clients[key] = CodexQuotaClient(CodexClient(model=model))
         elif provider == "claude":
@@ -2133,7 +2137,8 @@ def _agent_name() -> str:
     from sellbird.config import load_config
     try:
         cfg = load_config(str(_resolve_config_file()))
-        return {"claude": "Claude", "codex": "Codex"}.get(cfg.brain.provider, "Your agent")
+        return {"agy": "Antigravity", "claude": "Claude", "codex": "Codex"}.get(
+            cfg.brain.provider, "Your agent")
     except Exception:
         return "Your agent"
 
@@ -4165,7 +4170,8 @@ async def get_today():
         # Ordered by how much it blocks Sellbird from doing anything at all.
         brain = await _brain_status()
         if brain.get("status") == "paused":
-            who = "Codex" if brain.get("provider") == "codex" else "Sellbird's model"
+            who = {"agy": "Antigravity", "codex": "Codex"}.get(
+                brain.get("provider"), "Sellbird's model")
             items.append({
                 "key": "brain-paused", "tone": "bad",
                 "title": f"{who} is paused, so Sellbird is waiting",

@@ -41,11 +41,23 @@ SERVER_NAME = "sellbird"
 CODEX_MARKER = ("# Added by Sellbird (sellbird mcp install). "
                 "Remove with: sellbird mcp uninstall codex")
 
-CLIENT_NAMES = {"claude": "Claude Code", "claude_desktop": "Claude desktop", "codex": "Codex"}
+CLIENT_NAMES = {
+    "agy": "Antigravity CLI",
+    "claude": "Claude Code",
+    "claude_desktop": "Claude desktop",
+    "codex": "Codex",
+}
+RESTART_AGY = "In Antigravity CLI, run /mcp to reload or start a new session."
 RESTART_CLAUDE = "If Claude Code is open, restart it."
 RESTART_DESKTOP = ("Quit Claude desktop completely (Cmd+Q on a Mac, File > Exit on Windows) "
                    "and open it again to load it.")
 
+AGY_LABEL = "~/.gemini/config/mcp_config.json"
+REFUSE_NO_AGY = ("Antigravity CLI isn't installed here (no `agy` command "
+                 "and no ~/.gemini/config folder).")
+REFUSE_BAD_AGY_JSON = "~/.gemini/config/mcp_config.json isn't valid JSON, so it was left alone."
+REFUSE_FOREIGN_AGY = ("~/.gemini/config/mcp_config.json already has a Sellbird server that this "
+                      "command didn't add. Edit it yourself, or remove it and run this again.")
 REFUSE_NO_CLAUDE = ("Claude Code isn't installed here (no `claude` command "
                     "and no ~/.claude.json).")
 REFUSE_BAD_JSON = "~/.claude.json isn't valid JSON, so it was left alone."
@@ -84,7 +96,7 @@ class InstallVerifyFailed(InstallError):
 
 @dataclass(frozen=True)
 class PlannedChange:
-    client: Literal["claude", "claude_desktop", "codex"]
+    client: Literal["agy", "claude", "claude_desktop", "codex"]
     # add / replace / remove edit the file at `path`; cli runs `argv` (after
     # `pre_argv`, when an older entry of ours has to go first).
     action: Literal["add", "replace", "remove", "none", "refuse", "cli"]
@@ -258,6 +270,54 @@ def _claude_parts(text: str) -> tuple[dict, object]:
     if servers:
         rest["mcpServers"] = servers
     return rest, ours
+
+
+# ── Antigravity CLI ──
+
+def _agy_path(home: Path) -> Path:
+    return Path(home) / ".gemini" / "config" / "mcp_config.json"
+
+
+def agy_detected(*, home: Path, which=shutil.which) -> bool:
+    """Antigravity CLI has run here or is on PATH."""
+    home = Path(home)
+    return bool(which("agy")) or (home / ".gemini" / "config").is_dir() or (
+        home / ".gemini" / "antigravity-cli"
+    ).is_dir()
+
+
+def plan_agy(*, home: Path, which=shutil.which) -> PlannedChange:
+    path = _agy_path(home)
+    if not agy_detected(home=home, which=which) and not path.exists():
+        return PlannedChange("agy", "refuse", None, "", REFUSE_NO_AGY)
+    doc, refusal = _read_json_config(path, AGY_LABEL, REFUSE_BAD_AGY_JSON)
+    if refusal:
+        return PlannedChange("agy", "refuse", path, "", refusal)
+    current = doc.get("mcpServers", {}).get(SERVER_NAME)
+    if current is not None and _same(current):
+        return PlannedChange("agy", "none", path, "")
+    if current is not None and not is_ours(current):
+        return PlannedChange("agy", "refuse", path, "", REFUSE_FOREIGN_AGY)
+    return PlannedChange("agy", "add" if current is None else "replace", path,
+                         _claude_entry_preview(current, server_entry()),
+                         old_json=json.dumps(current) if current is not None else "")
+
+
+def plan_uninstall_agy(*, home: Path, which=shutil.which) -> PlannedChange:
+    path = _agy_path(home)
+    if not agy_detected(home=home, which=which) and not path.exists():
+        return PlannedChange("agy", "refuse", None, "", REFUSE_NO_AGY)
+    doc, refusal = _read_json_config(path, AGY_LABEL, REFUSE_BAD_AGY_JSON)
+    if refusal:
+        return PlannedChange("agy", "refuse", path, "", refusal)
+    current = doc.get("mcpServers", {}).get(SERVER_NAME)
+    if current is None:
+        return PlannedChange("agy", "none", path, "",
+                             "Sellbird isn't set up for Antigravity CLI; nothing to remove.")
+    if not is_ours(current):
+        return PlannedChange("agy", "refuse", path, "", REFUSE_FOREIGN_AGY)
+    return PlannedChange("agy", "remove", path, _claude_entry_preview(current, None),
+                         old_json=json.dumps(current))
 
 
 # ── Claude desktop ──
@@ -550,7 +610,11 @@ def _restore(data: bytes, backup: Path, target: Path) -> None:
 
 
 def _label(change: PlannedChange) -> str:
-    return {"claude": CLAUDE_LABEL, "claude_desktop": DESKTOP_LABEL}.get(change.client, CODEX_LABEL)
+    return {
+        "agy": AGY_LABEL,
+        "claude": CLAUDE_LABEL,
+        "claude_desktop": DESKTOP_LABEL,
+    }.get(change.client, CODEX_LABEL)
 
 
 def _cant_back_up(label: str, e: OSError) -> InstallError:
@@ -597,7 +661,10 @@ def _apply_file(change: PlannedChange, now: datetime) -> None:
     try:
         raw = data.decode("utf-8") if existed else ""
         original = raw.removeprefix(BOM)
-        if change.client == "claude":
+        if change.client == "agy":
+            new_text = _claude_new_text(change.action, original, REFUSE_FOREIGN_AGY)
+            parts = _claude_parts
+        elif change.client == "claude":
             new_text, parts = _claude_new_text(change.action, original), _claude_parts
         elif change.client == "claude_desktop":
             new_text = _claude_new_text(change.action, original, REFUSE_FOREIGN_DESKTOP)
@@ -605,8 +672,11 @@ def _apply_file(change: PlannedChange, now: datetime) -> None:
         else:
             new_text, parts = _codex_new_text(change.action, original), _codex_parts
     except (ValueError, UnicodeDecodeError):           # changed since the preview
-        bad = {"claude": REFUSE_BAD_JSON, "claude_desktop": REFUSE_BAD_DESKTOP_JSON}.get(
-            change.client, REFUSE_BAD_TOML)
+        bad = {
+            "agy": REFUSE_BAD_AGY_JSON,
+            "claude": REFUSE_BAD_JSON,
+            "claude_desktop": REFUSE_BAD_DESKTOP_JSON,
+        }.get(change.client, REFUSE_BAD_TOML)
         raise InstallError(bad)
     backup = _back_up(change, data, now)               # only once it parsed: no stray backup
     try:
@@ -682,6 +752,8 @@ def apply_change(change: PlannedChange, *, runner=subprocess.run, now: datetime)
         _apply_cli(change, runner, now, expect_absent=removing)
         return f"{done} Start a new Claude Code session to use it."
     _apply_file(change, now)
+    if change.client == "agy":
+        return f"{done} {RESTART_AGY}"
     if change.client == "claude":
         return f"{done} {RESTART_CLAUDE}"
     if change.client == "claude_desktop":
@@ -729,7 +801,10 @@ def run_command(action: str, client: str | None, *, print_only: bool = False,
     env = os.environ if env is None else env
     isatty = isatty or sys.stdin.isatty
     target = (client or "claude").replace("-", "_")
-    if target == "claude":
+    if target == "agy":
+        plan = plan_agy if action == "install" else plan_uninstall_agy
+        change = plan(home=home, which=which)
+    elif target == "claude":
         plan = plan_claude if action == "install" else plan_uninstall_claude
         change = plan(home=home, which=which, runner=runner)
     elif target == "claude_desktop":
@@ -739,13 +814,17 @@ def run_command(action: str, client: str | None, *, print_only: bool = False,
         plan = plan_codex if action == "install" else plan_uninstall_codex
         change = plan(env=env, home=home)
 
+    hints = []
+    if client is None and agy_detected(home=home, which=which):
+        verb = "add Sellbird to it too" if action == "install" else "remove Sellbird from it too"
+        hints.append(f"Antigravity CLI found. To {verb}, run: sellbird mcp {action} agy "
+                     "(or sellbird connect for every agent here)")
     if client is None and _codex_detected(which, env, home):
         verb = "add Sellbird to it too" if action == "install" else \
             "remove Sellbird from it too"
-        hint = (f"Codex found. To {verb}, run: sellbird mcp {action} codex "
-                "(or sellbird connect for every agent here)")
-    else:
-        hint = ""
+        hints.append(f"Codex found. To {verb}, run: sellbird mcp {action} codex "
+                     "(or sellbird connect for every agent here)")
+    hint = "\n".join(hints)
 
     code = _show_and_apply(change, yes=yes, isatty=isatty, ask=ask, out=out,
                            runner=runner, now=now or datetime.now())

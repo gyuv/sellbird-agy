@@ -167,14 +167,15 @@ def test_windows_setup_offers_claude_instead(monkeypatch, on_windows, capsys):
 
     answers = iter(["codex", "claude", ""])
     monkeypatch.setattr(setup_mod, "_ask", lambda *a, **k: next(answers))
-    assert setup_mod._ask_brain_config() == BrainConfig()
+    assert setup_mod._ask_brain_config() == BrainConfig(provider="claude")
     assert "macOS and Linux" in capsys.readouterr().out
 
 
 @pytest.mark.asyncio
 async def test_claude_is_unaffected_on_windows(on_windows, monkeypatch, tmp_path):
     import sellbird.brain as brain_mod
-    from sellbird.brain import Brain
+    from sellbird.brain import BRAIN_STATUS_KEY, Brain
+    from sellbird.config import BrainConfig
     from sellbird.state import StateManager
 
     class Proc:
@@ -190,6 +191,6 @@ async def test_claude_is_unaffected_on_windows(on_windows, monkeypatch, tmp_path
     monkeypatch.setattr(brain_mod.asyncio, "create_subprocess_exec", fake_claude)
     state = StateManager(str(tmp_path / "c.db"))
     await state.init_db()
-    brain = Brain(state)
+    brain = Brain(state, BrainConfig(provider="claude"))
     assert await brain.preflight() == ""
     assert await brain.think("hello") == "ok"

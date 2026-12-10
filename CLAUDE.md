@@ -1,6 +1,8 @@
 # Sellbird — the open-source outreach platform
 
-Sellbird (formerly Harvey) is an open-source outreach platform powered by Claude Code. It finds prospects, writes cold emails, sends them from your own mailbox (Gmail, Microsoft 365 or SMTP), handles replies, and works conversations toward a meeting.
+> **Using Antigravity CLI (`agy`)?** See [`GEMINI.md`](GEMINI.md) and the bundled plugin at `.agents/plugins/sellbird/` for Antigravity-native setup, skills, and rules.
+
+Sellbird (formerly Harvey) is an open-source outreach platform powered by Antigravity CLI (`agy`), Claude Code, or Codex. It finds prospects, writes cold emails, sends them from your own mailbox (Gmail, Microsoft 365 or SMTP), handles replies, and works conversations toward a meeting.
 
 **You (Claude) are the guide.** When someone opens this project, your job is to help them understand what Sellbird is, get it configured, and start closing deals. Be conversational, not robotic. Explain things simply. Ask one thing at a time.
 

@@ -164,6 +164,12 @@ def _product_configured() -> bool:
             and product.get("name") not in (None, "", "Your Product"))
 
 
+def _check_agy_cli() -> bool:
+    """Check if Antigravity CLI (agy) is installed and accessible."""
+    from sellbird.agy_runtime import find_agy
+    return find_agy() is not None
+
+
 def _check_claude_cli() -> bool:
     """Check if Claude CLI is installed and accessible."""
     return shutil.which("claude") is not None
@@ -175,7 +181,7 @@ def _check_codex_cli() -> bool:
 
 
 async def _test_claude(brain: Brain) -> bool:
-    """Test that the configured brain answers (Claude or Codex)."""
+    """Test that the configured brain answers (Antigravity, Claude, or Codex)."""
     response = await brain.think(
         "Respond with exactly: SELLBIRD_READY",
         session_id="sellbird-setup-test",
@@ -184,12 +190,13 @@ async def _test_claude(brain: Brain) -> bool:
 
 
 def _ask_brain_config() -> BrainConfig:
-    """Ask which subscription Sellbird thinks with. Claude is the default."""
+    """Ask which subscription Sellbird thinks with. Antigravity CLI (agy) is the default."""
     _print_sellbird("I think with an AI subscription you already pay for:")
-    print("    claude — your Claude plan, via Claude Code (default)")
+    print("    agy    — your Antigravity plan, via Antigravity CLI (default)")
+    print("    claude — your Claude plan, via Claude Code")
     print("    codex  — your ChatGPT plan, via the Codex CLI")
     while True:
-        provider = _ask("Which one? (claude/codex)", default="claude").lower()
+        provider = _ask("Which one? (agy/claude/codex)", default="agy").lower()
         if provider == "codex":
             from sellbird.codex import CodexError, require_supported_platform
             try:
@@ -197,9 +204,9 @@ def _ask_brain_config() -> BrainConfig:
             except CodexError as e:
                 print(f"    ({e})")
                 continue
-        if provider in ("claude", "codex"):
+        if provider in ("agy", "claude", "codex"):
             break
-        print("    (type claude or codex)")
+        print("    (type agy, claude, or codex)")
     if provider == "codex":
         from sellbird.codex import SUGGESTED_MODEL
         print(f"    {SUGGESTED_MODEL} is the Codex model Sellbird has verified as text-only")
@@ -296,10 +303,38 @@ class SetupWizard:
     async def _check_prerequisites(self):
         """Pick the brain provider and verify its CLI is installed and working."""
         self.brain_config = _ask_brain_config()
-        if self.brain_config.provider == "codex":
+        if self.brain_config.provider == "agy":
+            await self._check_agy()
+        elif self.brain_config.provider == "codex":
             await self._check_codex()
         else:
             await self._check_claude()
+
+    async def _check_agy(self):
+        from sellbird.agy_runtime import INSTALL_HINT
+
+        print("\n  Checking Antigravity CLI (`agy`)...", end=" ")
+        if _check_agy_cli():
+            print("✓ Found")
+        else:
+            print("✗ Not found")
+            _print_sellbird("I need the Antigravity CLI (`agy`) to think.")
+            print(f"         {INSTALL_HINT}")
+            raise SystemExit(1)
+
+        print("  Testing Antigravity headless mode (isolated, no tools)...", end=" ", flush=True)
+        state = StateManager()
+        await state.init_db()
+        brain = Brain(state, self.brain_config)
+        if await _test_claude(brain):
+            print("✓ Working")
+        else:
+            print("✗ Failed")
+            _print_sellbird("Antigravity CLI is installed but headless mode isn't working.")
+            _print_sellbird("Make sure you're signed in: run 'agy login'")
+            if not _ask_yes_no("Continue anyway?", default=False):
+                raise SystemExit(1)
+        self._check_python_packages()
 
     async def _check_claude(self):
         # Check Claude CLI
@@ -642,9 +677,9 @@ class SetupWizard:
         _print_sellbird("Last thing — a few settings for how I operate.\n")
 
         # Usage limit
-        print("  I track my own Claude usage so I don't eat your whole daily quota.")
+        print("  I track my own quota usage so I don't eat your whole daily allowance.")
         usage_pct = _ask(
-            "Max % of daily Claude usage I can consume",
+            "Max % of daily AI quota I can consume",
             default="80",
         )
         try:
@@ -926,10 +961,13 @@ class SetupWizard:
 """)
 
         # Show what's configured
+        provider_label, provider_ok = {
+            "agy": ("Antigravity CLI (agy)", _check_agy_cli),
+            "codex": ("Codex CLI (ChatGPT plan)", _check_codex_cli),
+            "claude": ("Claude Code CLI", _check_claude_cli),
+        }[self.brain_config.provider]
         checks = {
-            ("Codex CLI (ChatGPT plan)" if self.brain_config.provider == "codex"
-             else "Claude Code CLI"): (_check_codex_cli() if self.brain_config.provider == "codex"
-                                      else _check_claude_cli()),
+            provider_label: provider_ok(),
             "Instantly API": bool(self.env_vars.get("INSTANTLY_API_KEY")),
             "LinkedIn": bool(self.env_vars.get("LINKEDIN_EMAIL")),
             "Cloudflare Crawl": bool(self.env_vars.get("CLOUDFLARE_ACCOUNT_ID")),

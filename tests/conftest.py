@@ -17,14 +17,17 @@ os.environ.pop("SELLBIRD_HOME", None)
 
 import pytest  # noqa: E402
 
-from sellbird import claude_runtime  # noqa: E402
+from sellbird import agy_runtime, claude_runtime  # noqa: E402
 
+FAKE_AGY_HELP = "\n".join(f"  {flag} <value>   test" for flag in agy_runtime.REQUIRED_FLAGS)
 FAKE_HELP = "\n".join(f"  {flag} <value>   test" for flag in claude_runtime.REQUIRED_FLAGS)
 
 
 def pytest_configure(config):
     config.addinivalue_line(
         "markers", "real_claude_cli: runs the installed Claude CLI (no stand-in)")
+    config.addinivalue_line(
+        "markers", "real_agy_cli: runs the installed Antigravity CLI (no stand-in)")
 
 
 @pytest.fixture(autouse=True)
@@ -48,6 +51,19 @@ def _stand_in_claude_cli(request, monkeypatch):
     monkeypatch.setattr(claude_runtime, "_probe_help", lambda exe: FAKE_HELP)
     yield
     claude_runtime.clear_cache()
+
+
+@pytest.fixture(autouse=True)
+def _stand_in_agy_cli(request, monkeypatch):
+    agy_runtime.clear_cache()
+    if request.node.get_closest_marker("real_agy_cli"):
+        yield
+        agy_runtime.clear_cache()
+        return
+    monkeypatch.setattr(agy_runtime, "find_agy", lambda env=None: "agy")
+    monkeypatch.setattr(agy_runtime, "_probe_help", lambda exe: FAKE_AGY_HELP)
+    yield
+    agy_runtime.clear_cache()
 
 
 import sellbird.humanize  # noqa: E402

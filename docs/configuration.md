@@ -16,8 +16,8 @@ channels:
   email:      { provider: gmail | microsoft | smtp | instantly, max_daily_sends, per_inbox_daily_cap,
                 require_approval, send_to_risky, min_write_score, max_bounce_rate, follow_ups, warmup, send_window, signature }
 usage:        { max_daily_claude_percent, heartbeat_interval_minutes, quiet_hours }
-brain:        { provider: claude | codex, model, reasoning_effort }   # optional; claude by default
-writer:       { humanizer, site_facts, require_tip }   # optional; humanizer true adds one editing pass per batch using ~/.claude/skills/humanizer/SKILL.md
+brain:        { provider: agy | claude | codex, model, reasoning_effort }   # optional; agy by default
+writer:       { humanizer, site_facts, require_tip }   # optional; humanizer true adds one editing pass per batch using ~/.gemini/config/skills/humanizer/SKILL.md (or ~/.claude/skills/humanizer/SKILL.md)
               # site_facts (default true): the Writer sees what the free homepage signals found (no structured data,
               # a stale or very small site, AI crawlers blocked) so an email can name one concrete thing to change.
               # They come from an automated read of one page and can be wrong, so check a draft's claim
@@ -35,7 +35,7 @@ sequence, so Claude calls and sends go to the best matches first.
 
 `follow_ups` (default true) set to `false` makes a campaign stage only its first email on Gmail, Microsoft and SMTP. Steps 2 and 3 are never prepared, so none can go out to someone who has not answered. A reply is still read, and the answer waits in the Outbox for you as usual. The Writer still drafts the whole sequence; the Sender just doesn't stage the later steps.
 
-`max_daily_claude_percent` caps whichever subscription `brain.provider` uses (the name predates Codex support).
+`max_daily_claude_percent` (or `max_daily_quota_percent`) caps whichever subscription `brain.provider` uses.
 
 If `sellbird.local.yaml` exists it wins. It's gitignored, so a fork can carry real product configuration while the tracked `sellbird.yaml` stays a template — nobody publishes their positioning and pricing by accident.
 
@@ -47,7 +47,7 @@ sellbird dashboard             # web UI at 127.0.0.1:5555 (--url: print the unlo
 sellbird signals               # review/confirm what to prospect against
 sellbird discover              # find businesses; --providers / --estimate
 sellbird profile               # read discovered companies' sites (free)
-sellbird train <url>           # learn a product from its website (--provider codex --model gpt-5.5)
+sellbird train <url>           # learn a product from its website (--provider agy|claude|codex)
 sellbird status                # pipeline summary
 sellbird usage                 # active provider's quota + per-agent tokens
 sellbird outbox                # review queued email
@@ -63,8 +63,8 @@ sellbird suppressions [add|remove <value>]  # addresses and domains never emaile
 sellbird inboxes list|connect|test|pause|resume|cap|name|remove|use  # several sending inboxes
 sellbird tray                  # menu-bar (macOS) / tray (Windows) icon; --status prints the state
 sellbird autostart install|uninstall|status  # start the tray at login
-sellbird connect [claude|claude-desktop|codex]  # add Sellbird to your agents (all found, by default)
-sellbird mcp install [claude|claude-desktop|codex]  # the same for one agent
+sellbird connect [agy|claude|claude-desktop|codex]  # add Sellbird to your agents (all found, by default)
+sellbird mcp install [agy|claude|claude-desktop|codex]  # the same for one agent
 sellbird warmup [domain]       # is the sending domain ready? (SPF/DKIM/DMARC, age, blocklists, warmup)
 sellbird trulyinbox connect    # connect TrulyInbox so Sellbird reads the mailbox's warmup
 sellbird retry-writes          # retry prospects the Writer gave up on
@@ -142,10 +142,10 @@ as services instead.
 
 ## Your coding agent (MCP)
 
-`sellbird connect` adds Sellbird to every agent it finds here: Claude Code,
-Claude desktop and Codex, on one yes (`sellbird connect --remove` takes it out).
-`sellbird mcp install` does one agent: Claude Code by default,
-`sellbird mcp install claude-desktop` or `codex` for the others. Both show the exact change to your agent's config first and applies it
+`sellbird connect` adds Sellbird to every agent it finds here: Antigravity CLI (`agy`),
+Claude Code, Claude desktop, and Codex, on one yes (`sellbird connect --remove` takes it out).
+`sellbird mcp install` does one agent: Claude Code by default, or pass
+`agy`, `claude-desktop`, or `codex`. Both show the exact change to your agent's config first and apply it
 only on a yes, touches only its own entry, and refuses if a Sellbird entry it
 didn't write is already there. `--print` shows the entry to add by hand to any
 other MCP client; `sellbird mcp uninstall` takes it out again.
